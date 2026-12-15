@@ -1,0 +1,88 @@
+name: Nuvio Home - Daily refresh and publish
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7 8 * * *'
+    - cron: '7 9 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nuvio-home-pages
+  cancel-in-progress: false
+
+jobs:
+  eastern-clock:
+    runs-on: ubuntu-latest
+    outputs:
+      run_refresh: ${{ steps.clock.outputs.run_refresh }}
+    steps:
+      - name: Select 4:07 AM Eastern schedule
+        id: clock
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, os
+          from zoneinfo import ZoneInfo
+          et=ZoneInfo('America/New_York')
+          day=dt.datetime.now(et).date()
+          target=dt.datetime.combine(day,dt.time(4,7),et)
+          expected=f"7 {target.astimezone(dt.timezone.utc).hour} * * *"
+          run=os.environ['EVENT_NAME']=='workflow_dispatch' or os.environ['SCHEDULE']==expected
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('run_refresh='+str(run).lower()+'\n')
+          PY
+  publish:
+    needs: eastern-clock
+    if: needs.eastern-clock.outputs.run_refresh == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Extract approved Home release
+        run: |
+          mkdir -p release
+          unzip -q Nuvio-Home-Release-v1.zip -d release
+      - name: Validate membership, rotation and pagination
+        run: python release/publish_home.py --self-test
+      - name: Restore validated movie metadata
+        uses: actions/cache/restore@v4
+        with:
+          path: .home-cache
+          key: nuvio-home-metadata-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nuvio-home-metadata-v1-
+      - name: Build Home catalogs and validate live metadata
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python release/publish_home.py --output site --cache .home-cache/movies.json
+      - name: Cache resolved movie metadata
+        uses: actions/cache/save@v4
+        with:
+          path: .home-cache
+          key: nuvio-home-metadata-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Preserve build audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuvio-home-build-report
+          path: site/build-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy validated Home catalogs
+        id: deployment
+        uses: actions/deploy-pages@v4
