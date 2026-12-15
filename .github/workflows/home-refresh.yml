@@ -67,6 +67,13 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: python release/publish_home.py --output site --cache .home-cache/movies.json
+      - name: Validate and publish Christmas Movies
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PYTHONPATH: release
+        run: |
+          python publish_christmas.py --self-test
+          python publish_christmas.py --output site --cache .home-cache/christmas.json
       - name: Cache resolved movie metadata
         uses: actions/cache/save@v4
         with:
