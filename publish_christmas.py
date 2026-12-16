@@ -668,7 +668,9 @@ EXTRAS = [
  ("The Ref","1994"),("Trapped in Paradise","1994"),("Trading Places","1983"),
  ("Fatman","2020"),("Krampus","2015"),("Better Watch Out","2016"),
  ("Black Christmas","1974"),("Rare Exports: A Christmas Tale","2010"),
- ("Silent Night, Deadly Night","1984"),("The Naughty Nine","2023")
+ ("Silent Night, Deadly Night","1984"),("The Naughty Nine","2023"),
+ ("Serendipity","2001"),("The Man Who Invented Christmas","2017"),
+ ("A Pink Christmas","1978"),("A Very Special Family Guy Freakin\' Christmas","2001")
 ]
 def norm(s):
     return re.sub(r'[^a-z0-9]+','',unicodedata.normalize('NFKD',s.casefold()).encode('ascii','ignore').decode())
@@ -728,15 +730,22 @@ def expand(items,cache,cache_path,resolve=resolve_special):
             unresolved.append({'title':title,'year':year,'imdb':imdb,'reason':'cached identity mismatch'});continue
         if m['id'] in seen or (norm(m['name']),m['releaseInfo']) in seen_names:continue
         seen.add(m['id']);seen_names.add((norm(m['name']),m['releaseInfo']));restored.append(m)
-    # Keep the first ten existing titles intact; put the nostalgic Recess titles next.
-    # Preserve original ordering of every current title and of each restored title.
-    return items[:10]+restored[:16]+items[10:]+restored[16:],restored,unresolved
+    # Restore the approved nostalgic classics near the front, without a display cap.
+    # Every resolved movie appears in pagination, including beyond the first 50.
+    combined=items+restored
+    priorities=['tt0099785','tt0104431','tt0097958','tt0170016','tt0319343',
+                'tt0060345','tt0058536','tt0064349','tt0059026','tt0085334',
+                'tt0066327','tt0072424','tt0302596','tt1146433']
+    byid={m['id']:m for m in combined}
+    front=[byid[i] for i in priorities if i in byid]
+    used={m['id'] for m in front}
+    return front+[m for m in combined if m['id'] not in used],restored,unresolved
 
 def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     out=Path(out);cache_path=Path(cache_path)
     cache=read(cache_path) if cache_path.exists() else {}
     ids=[x[0] for x in CHRISTMAS]
-    assert len(ids)==len(set(ids))==50 and ids[:2]==['771','772']
+    assert len(ids)==len(set(ids)) and ids[:2]==['771','772']  # Original seed, not a catalog size cap.
     items=[]
     for i,title,year in CHRISTMAS:
         m=cache.get(i)
@@ -751,7 +760,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
         items.append(m)
     items,restored,unresolved=expand(items,cache,cache_path,resolve)
     assert len({m['id'] for m in items})==len(items)
-    assert len(items)==50+len(restored)
+    assert len(items)==len(CHRISTMAS)+len(restored)
     p=out/'catalog/movie/christmas-movies'
     write(p.with_suffix('.json'),{'metas':items[:PAGE]})
     for start in range(0,(math.ceil(len(items)/PAGE)+1)*PAGE,PAGE):
@@ -762,7 +771,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     manifest=read(out/'manifest.json')
     assert manifest['id']=='com.kevin.nuviohome'
     manifest['catalogs']=[CATALOG]+[c for c in manifest['catalogs'] if c['id']!=CATALOG['id']]
-    manifest['version']='1.2.0'
+    manifest['version']='1.2.1'
     write(out/'manifest.json',manifest)
     report=read(out/'build-report.json')
     report['rows']={'Christmas Movies':{'pool':len(items),'displayed':len(items),'rotation_days':None,'first':'Home Alone (1990)','restored':[m['name'] for m in restored],'unresolved':unresolved},**report['rows']}
@@ -792,7 +801,9 @@ def self_test():
         assert 'tt0060345' in [m['id'] for m in read(p/'catalog/movie/christmas-movies.json')['metas']]
         assert read(p/'manifest.json')['catalogs']==[CATALOG,existing]
         assert read(p/'build-report.json')['rows']['Background Shows']=={'displayed':60}
-        assert len(read(p/'catalog/movie/christmas-movies.json')['metas'])==50
+        assert len(read(p/'catalog/movie/christmas-movies.json')['metas'])==PAGE
+        assert len(read(p/'catalog/movie/christmas-movies/skip=50.json')['metas'])==1
+        assert not read(p/'catalog/movie/christmas-movies/skip=100.json')['metas']
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
