@@ -74,6 +74,13 @@ jobs:
         run: |
           python publish_christmas.py --self-test
           python publish_christmas.py --output site --cache .home-cache/christmas.json
+      - name: Experimental Christmas episode collections
+        continue-on-error: true
+        env:
+          PYTHONPATH: release
+        run: |
+          python publish_christmas_episodes.py --self-test
+          python publish_christmas_episodes.py --output site
       - name: Cache resolved movie metadata
         uses: actions/cache/save@v4
         with:
