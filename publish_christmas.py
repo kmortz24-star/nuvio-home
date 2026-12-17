@@ -668,7 +668,7 @@ EXTRAS = [
  ("The Ref","1994"),("Trapped in Paradise","1994"),("Trading Places","1983"),
  ("Fatman","2020"),("Krampus","2015"),("Better Watch Out","2016"),
  ("Black Christmas","1974"),("Rare Exports: A Christmas Tale","2010"),
- ("Silent Night, Deadly Night","1984"),("The Naughty Nine","2023"),
+ ("The Naughty Nine","2023"),
  ("Serendipity","2001"),("The Man Who Invented Christmas","2017"),
  ("A Pink Christmas","1978"),("A Very Special Family Guy Freakin\' Christmas","2001")
 ]
@@ -777,7 +777,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     manifest=read(out/'manifest.json')
     assert manifest['id']=='com.kevin.nuviohome'
     manifest['catalogs']=[CATALOG]+[c for c in manifest['catalogs'] if c['id']!=CATALOG['id']]
-    manifest['version']='1.2.2'
+    manifest['version']='1.2.3'
     write(out/'manifest.json',manifest)
     report=read(out/'build-report.json')
     report['rows']={'Christmas Movies':{'pool':len(items),'displayed':len(items),'rotation_days':None,'first':'Home Alone (1990)','restored':[m['name'] for m in restored],'unresolved':unresolved},**report['rows']}
