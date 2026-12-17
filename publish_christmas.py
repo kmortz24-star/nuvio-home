@@ -736,6 +736,9 @@ def expand(items,cache,cache_path,resolve=resolve_special):
     priorities=['tt0099785','tt0104431','tt0097958','tt0170016','tt0319343',
                 'tt0060345','tt0058536','tt0064349','tt0059026','tt0085334',
                 'tt0066327','tt0072424','tt0302596','tt1146433']
+    # Group all three Santa Clause films at the first film's original position.
+    santa=['tt0111070','tt0304669','tt0452681']
+    priorities += santa
     byid={m['id']:m for m in combined}
     front=[byid[i] for i in priorities if i in byid]
     used={m['id'] for m in front}
@@ -761,6 +764,9 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     items,restored,unresolved=expand(items,cache,cache_path,resolve)
     assert len({m['id'] for m in items})==len(items)
     assert len(items)==len(CHRISTMAS)+len(restored)
+    santa=['tt0111070','tt0304669','tt0452681']
+    pos=[m['id'] for m in items].index(santa[0])
+    assert [m['id'] for m in items[pos:pos+3]]==santa,'Santa Clause trilogy must be consecutive'
     p=out/'catalog/movie/christmas-movies'
     write(p.with_suffix('.json'),{'metas':items[:PAGE]})
     for start in range(0,(math.ceil(len(items)/PAGE)+1)*PAGE,PAGE):
@@ -771,7 +777,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     manifest=read(out/'manifest.json')
     assert manifest['id']=='com.kevin.nuviohome'
     manifest['catalogs']=[CATALOG]+[c for c in manifest['catalogs'] if c['id']!=CATALOG['id']]
-    manifest['version']='1.2.1'
+    manifest['version']='1.2.2'
     write(out/'manifest.json',manifest)
     report=read(out/'build-report.json')
     report['rows']={'Christmas Movies':{'pool':len(items),'displayed':len(items),'rotation_days':None,'first':'Home Alone (1990)','restored':[m['name'] for m in restored],'unresolved':unresolved},**report['rows']}
@@ -785,7 +791,7 @@ def self_test():
         existing={'id':'background-shows','type':'series','name':'Background Shows'}
         write(p/'manifest.json',{'id':'com.kevin.nuviohome','version':'1.0.0','catalogs':[existing]})
         write(p/'build-report.json',{'rows':{'Background Shows':{'displayed':60}}})
-        cache={i:{'name':title,'releaseInfo':year,'id':'tt0099785' if i=='771' else 'tt'+i,'type':'movie','poster':'fixture','description':'fixture'} for i,title,year in CHRISTMAS}
+        cache={i:{'name':title,'releaseInfo':year,'id':{'771':'tt0099785','11395':'tt0111070','9021':'tt0304669','13767':'tt0452681'}.get(i,'tt'+i),'type':'movie','poster':'fixture','description':'fixture'} for i,title,year in CHRISTMAS}
         write(p/'cache.json',cache)
         # Fixture expansion without network access; exercise duplicates and unresolved entries.
         def fake_resolve(imdb,title,year,key):
