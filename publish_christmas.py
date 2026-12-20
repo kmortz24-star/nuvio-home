@@ -683,7 +683,6 @@ HORROR = [
     ("Dead End", "2003"),
     ("The Advent Calendar", "2021"),
     ("The Sacrifice Game", "2023"),
-    ("Christmas Bloody Christmas", "2022"),
     ("It's a Wonderful Knife", "2023"),
     ("The Lodge", "2019"),
     ("The Children", "2008"),
@@ -809,7 +808,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     manifest=read(out/'manifest.json')
     assert manifest['id']=='com.kevin.nuviohome'
     manifest['catalogs']=[CATALOG]+[c for c in manifest['catalogs'] if c['id']!=CATALOG['id']]
-    manifest['version']='1.2.4'
+    manifest['version']='1.2.5'
     write(out/'manifest.json',manifest)
     report=read(out/'build-report.json')
     report['rows']={'Christmas Movies':{'pool':len(items),'displayed':len(items),'rotation_days':None,'first':'Home Alone (1990)','restored':[m['name'] for m in restored],'unresolved':unresolved},**report['rows']}
