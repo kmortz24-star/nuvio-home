@@ -666,12 +666,35 @@ ALIASES = {
 EXTRAS = [
  ("Bad Santa 2","2016"),("A Very Harold & Kumar Christmas","2011"),
  ("The Ref","1994"),("Trapped in Paradise","1994"),("Trading Places","1983"),
- ("Fatman","2020"),("Krampus","2015"),("Better Watch Out","2016"),
- ("Black Christmas","1974"),("Rare Exports: A Christmas Tale","2010"),
+ ("Fatman","2020"),
  ("The Naughty Nine","2023"),
  ("Serendipity","2001"),("The Man Who Invented Christmas","2017"),
  ("A Pink Christmas","1978"),("A Very Special Family Guy Freakin\' Christmas","2001")
 ]
+# Horror titles are deliberately kept at the end of the shared Christmas row.
+HORROR = [
+    ("Krampus", "2015"),
+    ("Better Watch Out", "2016"),
+    ("Terrifier 3", "2024"),
+    ("Black Christmas", "1974"),
+    ("Gremlins", "1984"),
+    ("A Christmas Horror Story", "2015"),
+    ("Rare Exports: A Christmas Tale", "2010"),
+    ("Dead End", "2003"),
+    ("The Advent Calendar", "2021"),
+    ("The Sacrifice Game", "2023"),
+    ("Christmas Bloody Christmas", "2022"),
+    ("It's a Wonderful Knife", "2023"),
+    ("The Lodge", "2019"),
+    ("The Children", "2008"),
+    ("Anna and the Apocalypse", "2017"),
+    ("Red Snow", "2021"),
+    ("Inside", "2007"),
+    ("Silent Night", "2012"),
+    ("P2", "2007"),
+    ("I Trapped the Devil", "2019"),
+]
+
 def norm(s):
     return re.sub(r'[^a-z0-9]+','',unicodedata.normalize('NFKD',s.casefold()).encode('ascii','ignore').decode())
 def year_ok(expected,actual,imdb):
@@ -715,7 +738,7 @@ def expand(items,cache,cache_path,resolve=resolve_special):
     seen={m['id'] for m in items}
     seen_names={(norm(m['name']),m['releaseInfo']) for m in items}
     restored=[]; unresolved=[]
-    for imdb,title,year in RECESS+[(None,t,y) for t,y in EXTRAS]:
+    for imdb,title,year in RECESS+[(None,t,y) for t,y in EXTRAS+HORROR]:
         if imdb in seen or (norm(title),year) in seen_names:continue
         ck='special:'+str(imdb or norm(title)+year)
         m=cache.get(ck)
@@ -742,7 +765,12 @@ def expand(items,cache,cache_path,resolve=resolve_special):
     byid={m['id']:m for m in combined}
     front=[byid[i] for i in priorities if i in byid]
     used={m['id'] for m in front}
-    return front+[m for m in combined if m['id'] not in used],restored,unresolved
+    ordered=front+[m for m in combined if m['id'] not in used]
+    horror_rank={(norm(title),year):i for i,(title,year) in enumerate(HORROR)}
+    def horror_key(m):return (norm(m['name']),m['releaseInfo'])
+    regular=[m for m in ordered if horror_key(m) not in horror_rank]
+    horror=sorted((m for m in ordered if horror_key(m) in horror_rank),key=lambda m:horror_rank[horror_key(m)])
+    return regular+horror,restored,unresolved
 
 def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     out=Path(out);cache_path=Path(cache_path)
@@ -764,6 +792,10 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     items,restored,unresolved=expand(items,cache,cache_path,resolve)
     assert len({m['id'] for m in items})==len(items)
     assert len(items)==len(CHRISTMAS)+len(restored)
+    ranks={(norm(t),y):i for i,(t,y) in enumerate(HORROR)}
+    horror_positions=[i for i,m in enumerate(items) if (norm(m['name']),m['releaseInfo']) in ranks]
+    assert horror_positions==list(range(len(items)-len(horror_positions),len(items))), 'Horror titles must form the final block'
+    assert [ranks[(norm(items[i]['name']),items[i]['releaseInfo'])] for i in horror_positions]==sorted(ranks[(norm(items[i]['name']),items[i]['releaseInfo'])] for i in horror_positions)
     santa=['tt0111070','tt0304669','tt0452681']
     pos=[m['id'] for m in items].index(santa[0])
     assert [m['id'] for m in items[pos:pos+3]]==santa,'Santa Clause trilogy must be consecutive'
@@ -777,7 +809,7 @@ def publish(out,cache_path,fetch=fetch_movie,resolve=resolve_special):
     manifest=read(out/'manifest.json')
     assert manifest['id']=='com.kevin.nuviohome'
     manifest['catalogs']=[CATALOG]+[c for c in manifest['catalogs'] if c['id']!=CATALOG['id']]
-    manifest['version']='1.2.3'
+    manifest['version']='1.2.4'
     write(out/'manifest.json',manifest)
     report=read(out/'build-report.json')
     report['rows']={'Christmas Movies':{'pool':len(items),'displayed':len(items),'rotation_days':None,'first':'Home Alone (1990)','restored':[m['name'] for m in restored],'unresolved':unresolved},**report['rows']}
@@ -795,6 +827,7 @@ def self_test():
         write(p/'cache.json',cache)
         # Fixture expansion without network access; exercise duplicates and unresolved entries.
         def fake_resolve(imdb,title,year,key):
+            if (title,year)==('Krampus','2015'):return {'name':title,'releaseInfo':year,'id':'tt3850590','type':'movie','poster':'fixture','description':'fixture'},None
             if imdb=='tt0060345':return {'name':title,'releaseInfo':year,'id':imdb,'type':'movie','poster':'fixture','description':'fixture'},None
             return None,'fixture unresolved'
         previous=os.environ.get('TMDB_API_KEY')
@@ -803,12 +836,13 @@ def self_test():
         finally:
             if previous is None:os.environ.pop('TMDB_API_KEY',None)
             else:os.environ['TMDB_API_KEY']=previous
-        assert read(p/'build-report.json')['rows']['Christmas Movies']['displayed']==51
+        assert read(p/'build-report.json')['rows']['Christmas Movies']['displayed']==52
         assert 'tt0060345' in [m['id'] for m in read(p/'catalog/movie/christmas-movies.json')['metas']]
         assert read(p/'manifest.json')['catalogs']==[CATALOG,existing]
         assert read(p/'build-report.json')['rows']['Background Shows']=={'displayed':60}
         assert len(read(p/'catalog/movie/christmas-movies.json')['metas'])==PAGE
-        assert len(read(p/'catalog/movie/christmas-movies/skip=50.json')['metas'])==1
+        tail=read(p/'catalog/movie/christmas-movies/skip=50.json')['metas']
+        assert [m['name'] for m in tail]==['Krampus','Gremlins']
         assert not read(p/'catalog/movie/christmas-movies/skip=100.json')['metas']
 
 if __name__=='__main__':
